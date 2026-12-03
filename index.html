@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>冰品你畫我猜</title>
+<style>
+:root{--bg:#fff8f0;--card:#fff;--ink:#3b2a22;--sub:#8a7568;--acc:#ff6f8a;--line:#f0dccd;--ok:#2e9e6a}
+@media (prefers-color-scheme:dark){:root{--bg:#1f1815;--card:#2b211d;--ink:#f6e9e0;--sub:#b9a396;--acc:#ff8fa3;--line:#44342d;--ok:#5fd3a0}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;padding:14px}
+.wrap{max-width:900px;margin:0 auto;display:grid;gap:12px}
+.card{background:var(--card);border:2px solid var(--line);border-radius:18px;padding:16px}
+h1{font-size:20px;margin:0 0 4px}h2{font-size:17px;margin:0 0 8px}
+.sub{color:var(--sub);font-size:13px;margin:0 0 8px}
+.big{font-size:21px;line-height:1.7;font-weight:600;padding:12px;border-radius:12px;background:var(--bg);border:2px dashed var(--acc)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
+button,input,select{font:inherit;font-size:15px;border:2px solid var(--line);background:var(--card);color:var(--ink);border-radius:12px;padding:8px 12px}
+button{cursor:pointer}button.p{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:700}
+button:disabled{opacity:.45;cursor:default}button.on{box-shadow:0 0 0 2px var(--acc) inset}
+.sw{width:30px;height:30px;border-radius:50%;padding:0}.sw.on{border-color:var(--ink);transform:scale(1.15)}
+canvas,img.pic{width:100%;aspect-ratio:8/5;background:#fff;border:2px solid var(--line);border-radius:12px;display:block}
+canvas{touch-action:none;cursor:crosshair}
+.board{display:flex;flex-wrap:wrap;gap:8px}
+.chip{padding:6px 12px;border-radius:99px;background:var(--bg);border:2px solid var(--line);font-size:14px}
+.chip.d{border-color:var(--acc)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
+.grid label{font-size:13px;color:var(--sub);display:grid;gap:4px}
+.res{display:grid;gap:8px}
+.r{padding:10px 12px;border-radius:12px;border:2px solid var(--line)}
+.r.w{border-color:var(--ok)}
+.r b{color:var(--acc)}
+.warn{color:var(--acc);font-size:14px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <h1>🍦 冰品你畫我猜</h1>
+    <p class="sub">一人看題畫圖，其他人看圖拼出特徵句子，最接近的獲勝！</p>
+    <div class="board" id="board"></div>
+    <div class="warn" id="msg">連線中…</div>
+  </div>
+
+  <div class="card" id="sJoin" hidden>
+    <h2>加入遊戲</h2>
+    <div class="row"><input id="nm" maxlength="10" placeholder="你的暱稱"><button class="p" id="join">加入</button></div>
+  </div>
+
+  <div class="card" id="sLobby" hidden>
+    <h2>等待玩家加入</h2>
+    <p class="sub">至少 2 人才能開始。把這個網址分享給同學吧！</p>
+    <div class="row"><button class="p" id="start">開始遊戲</button><button id="wipe">清除所有玩家</button></div>
+  </div>
+
+  <div class="card" id="sDraw" hidden>
+    <div id="dMine">
+      <h2>🎨 你是畫家！請照這句話畫出來</h2>
+      <div class="big" id="prompt"></div>
+      <div class="row" style="margin-bottom:6px"><button id="reroll">🔄 換題</button></div>
+      <div class="row" id="tools" style="margin:0 0 10px"></div>
+      <canvas id="cv" width="640" height="400"></canvas>
+      <div class="row">
+        <button id="undo">↩ 復原</button><button id="clr">🗑 清除</button>
+        <button class="p" id="done">完成，給大家猜</button>
+      </div>
+    </div>
+    <div id="dWait"><h2 id="dwt"></h2><p class="sub">請稍等，畫好後會自動出現。</p>
+      <div class="row"><button id="skip1">畫家不在？換下一位</button></div></div>
+  </div>
+
+  <div class="card" id="sGuess" hidden>
+    <h2 id="gt"></h2>
+    <img class="pic" id="pic" alt="畫家的圖">
+    <div id="gPlay">
+      <p class="sub" style="margin-top:10px">用下拉選單拼出圖中冰品的特徵：</p>
+      <div class="grid" id="fields"></div>
+      <div class="big" id="live" style="margin-top:10px"></div>
+      <div class="row"><button class="p" id="sub">提交答案</button><span class="sub" id="subs"></span></div>
+    </div>
+    <div id="gWatch">
+      <p class="sub" id="cnt" style="margin-top:10px"></p>
+      <div class="row"><button class="p" id="reveal">公布答案</button><button id="skip2">換下一位畫家</button></div>
+    </div>
+  </div>
+
+  <div class="card" id="sReveal" hidden>
+    <h2>🎉 答案公布</h2>
+    <img class="pic" id="pic2" alt="畫家的圖">
+    <div class="big" id="ans" style="margin:10px 0"></div>
+    <div class="res" id="res"></div>
+    <p class="sub" style="margin-top:10px">計分：每答對一項得 1 分，第一名 +2；畫家每有一位同學拿到 4 分以上，得 1 分。</p>
+    <div class="row"><button class="p" id="next">下一回合</button><button id="reset">重新開始（清空分數）</button></div>
+  </div>
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script>
+firebase.initializeApp({
+  apiKey:"AIzaSyA3HW1OBetHjfStODhj9C7F7LFcnZtvDyU",
+  authDomain:"ice-2cf7a.firebaseapp.com",
+  databaseURL:"https://ice-2cf7a-default-rtdb.firebaseio.com",
+  projectId:"ice-2cf7a",
+  storageBucket:"ice-2cf7a.firebasestorage.app",
+  messagingSenderId:"1046616618663",
+  appId:"1:1046616618663:web:794e0518267385ff060d82"
+});
+const db=firebase.database();
+
+const FL=[["巧克力","咖啡色"],["草莓","粉紅色"],["抹茶","綠色"],["芒果","黃色"],["藍莓","紫色"],["香草","米白色"],["芋頭","淺紫色"],["薄荷","淺藍色"],["橘子","橘色"],["西瓜","紅色"]];
+const CO=[...new Set(FL.map(x=>x[1]))],TY=["冰棒","甜筒","聖代","雪糕三明治","冰淇淋杯"];
+const CL={"冰棒":"支","聖代":"杯","冰淇淋杯":"杯"};
+const TP=["無","巧克力碎片","彩色糖粒","櫻桃","花生碎","餅乾"];
+const EX=["無","被咬了一口","旁邊有一滴融化的冰","右上角有一個太陽","旁邊有一顆星星"];
+const NUM=["一","兩","三","四"],KEYS=["ty","fl","co","tp","n","ex"];
+const SPEC=[["ty","種類",TY],["fl","口味",FL.map(x=>x[0])],["co","顏色",CO],["tp","配料",TP],["n","數量",[1,2,3,4]],["ex","細節",EX]];
+const pick=a=>a[Math.floor(Math.random()*a.length)],ri=(a,b)=>a+Math.floor(Math.random()*(b-a+1));
+const $=id=>document.getElementById(id);
+function sentence(f){
+  let s="一"+(CL[f.ty]||"個")+f.co+"的"+f.fl+"口味"+f.ty;
+  if(f.tp!=="無")s+="，上面有"+NUM[f.n-1]+"個"+f.tp;
+  if(f.ex!=="無")s+="，"+f.ex;
+  return s+"。";
+}
+function randAns(){const[x,c]=pick(FL),tp=pick(TP);return{ty:pick(TY),fl:x,co:c,tp,n:tp==="無"?0:ri(1,4),ex:pick(EX)}}
+const score=(a,g)=>KEYS.filter(k=>a[k]===g[k]).length;
+
+// 每個分頁一個身分（方便自己開兩個分頁測試）
+let uid=null;
+try{uid=sessionStorage.getItem("uid")}catch(e){}
+if(!uid){uid="u"+Math.random().toString(36).slice(2,10);try{sessionStorage.setItem("uid",uid)}catch(e){}}
+
+let st=null,players=[],guesses=[],myAns=null,drawRound=-1,guessRound=-1,gf=null,loaded={s:false,p:false};
+const stRef=db.ref("game/state");
+function warn(t){$("msg").textContent=t||""}
+async function w(fn){try{await fn();warn("")}catch(e){warn("寫入失敗：請確認資料庫規則為測試模式。")}}
+const nameOf=id=>(players.find(p=>p.id===id)||{}).name||"某人";
+function totals(){const t={};((st&&st.history)||[]).forEach(h=>Object.entries(h.pts||{}).forEach(([k,v])=>t[k]=(t[k]||0)+v));return t}
+function curGuesses(){return guesses.filter(g=>st&&g.round===st.round)}
+function saveAns(){try{sessionStorage.setItem("ans"+st.round,JSON.stringify(myAns))}catch(e){}}
+function loadAns(){try{const v=sessionStorage.getItem("ans"+st.round);return v?JSON.parse(v):null}catch(e){return null}}
+
+function show(ids){["sJoin","sLobby","sDraw","sGuess","sReveal"].forEach(i=>$(i).hidden=!ids.includes(i))}
+function render(){
+  if(!loaded.s||!loaded.p)return;
+  const tot=totals(),ph=st?st.phase:"lobby";
+  $("board").replaceChildren(...players.slice().sort((a,b)=>(tot[b.id]||0)-(tot[a.id]||0)).map(p=>{
+    const c=document.createElement("span"),dr=st&&st.drawerId===p.id&&(ph==="draw"||ph==="guess");
+    c.className="chip"+(dr?" d":"");c.textContent=(dr?"✏️ ":"")+p.name+"　"+(tot[p.id]||0)+" 分";return c}));
+  if(!players.find(p=>p.id===uid)){show(["sJoin"]);return}
+  if(ph==="lobby"){show(["sLobby"]);$("start").disabled=players.length<2;return}
+  const isD=st.drawerId===uid;
+  if(ph==="draw"){
+    show(["sDraw"]);$("dMine").hidden=!isD;$("dWait").hidden=isD;
+    if(isD&&drawRound!==st.round){drawRound=st.round;myAns=loadAns()||randAns();saveAns();clearCv();$("prompt").textContent=sentence(myAns)}
+    $("dwt").textContent="🎨 畫家 "+nameOf(st.drawerId)+" 正在畫…";
+  }else if(ph==="guess"){
+    show(["sGuess"]);$("gPlay").hidden=isD;$("gWatch").hidden=!isD;
+    $("gt").textContent=isD?"大家正在猜你的畫…":"👀 看圖拼句子（畫家："+nameOf(st.drawerId)+"）";
+    if($("pic").dataset.r!==String(st.round)){$("pic").src=st.img;$("pic").dataset.r=st.round}
+    if(guessRound!==st.round){guessRound=st.round;gf={ty:TY[0],fl:FL[0][0],co:CO[0],tp:"無",n:0,ex:"無"};syncFields();$("subs").textContent=""}
+    $("cnt").textContent="已提交："+curGuesses().length+" / "+Math.max(players.length-1,0)+" 人";
+    if(!isD&&curGuesses().find(g=>g.id===uid))$("subs").textContent="✔ 已提交（可修改後再次提交）";
+  }else{
+    show(["sReveal"]);$("pic2").src=st.img;$("ans").textContent="正確：「"+sentence(st.answer)+"」";
+    const last=((st.history||[]).slice(-1)[0]||{}).pts||{};
+    const rs=curGuesses().map(g=>({id:g.id,s:score(st.answer,g.f),t:g.t,f:g.f})).sort((a,b)=>b.s-a.s||a.t-b.t);
+    $("res").replaceChildren(...rs.map((r,i)=>{const d=document.createElement("div");d.className="r"+(i===0?" w":"");
+      const b=document.createElement("b");b.textContent=(i===0?"🏆 ":"")+nameOf(r.id)+"　"+r.s+"/6 項對　+"+(last[r.id]||0)+" 分";
+      const p=document.createElement("div");p.textContent=sentence(r.f);d.append(b,p);return d}));
+    if(!rs.length){const d=document.createElement("div");d.className="r";d.textContent="這回合沒有人提交答案。";$("res").append(d)}
+  }
+}
+
+// guess builder
+function buildFields(){
+  $("fields").replaceChildren(...SPEC.map(([k,l,o])=>{
+    const lb=document.createElement("label"),s=document.createElement("select");s.id="f_"+k;lb.append(l,s);
+    o.forEach(v=>{const op=document.createElement("option");op.value=v;op.textContent=k==="n"?v+" 個":v;s.append(op)});
+    s.onchange=()=>{gf[k]=k==="n"?+s.value:s.value;if(k==="tp"){gf.n=gf.tp==="無"?0:Math.max(gf.n,1)}syncFields()};return lb}));
+}
+function syncFields(){
+  if(!gf)return;SPEC.forEach(([k])=>{$("f_"+k).value=gf[k]===0?1:gf[k]});
+  $("f_n").disabled=gf.tp==="無";$("live").textContent=sentence(gf);
+}
+buildFields();
+
+// actions
+async function startRound(){
+  const r=st?(st.phase==="lobby"?st.round:st.round+1):0,ps=players.slice().sort((a,b)=>a.joinedAt-b.joinedAt);
+  await stRef.set({phase:"draw",round:r,drawerId:ps[r%ps.length].id,img:null,answer:null,history:(st&&st.history)||[]});
+}
+$("join").onclick=()=>{const n=$("nm").value.trim();if(!n)return;try{localStorage.setItem("nm",n)}catch(e){}
+  w(()=>db.ref("players/"+uid).set({name:n,joinedAt:Date.now()}))};
+$("start").onclick=()=>w(startRound);
+$("next").onclick=()=>w(startRound);
+$("skip1").onclick=()=>w(startRound);$("skip2").onclick=()=>w(startRound);
+$("wipe").onclick=()=>{if(confirm("確定要清除所有玩家和分數嗎？"))w(()=>Promise.all([db.ref("players").remove(),db.ref("guesses").remove(),stRef.remove()]))};
+$("reset").onclick=()=>{if(confirm("確定要清空所有分數重新開始嗎？"))w(()=>stRef.set({phase:"lobby",round:0,history:[]}))};
+$("reroll").onclick=()=>{myAns=randAns();saveAns();$("prompt").textContent=sentence(myAns)};
+$("done").onclick=()=>w(()=>stRef.set({...st,phase:"guess",img:cv.toDataURL("image/jpeg",.6)}));
+$("sub").onclick=()=>w(()=>db.ref("guesses/"+uid).set({round:st.round,f:{...gf},t:Date.now()}));
+$("reveal").onclick=()=>w(async()=>{
+  const a=myAns||loadAns();if(!a){warn("答案遺失了，請按「換下一位畫家」重來。");return}
+  const rs=curGuesses().map(g=>({id:g.id,s:score(a,g.f),t:g.t})).sort((x,y)=>y.s-x.s||x.t-y.t),pts={};
+  rs.forEach((r,i)=>pts[r.id]=r.s+(i===0?2:0));pts[uid]=rs.filter(r=>r.s>=4).length;
+  await stRef.set({...st,phase:"reveal",answer:a,history:(st.history||[]).concat([{round:st.round,pts}])});
+});
+
+// drawing
+const cv=$("cv"),ctx=cv.getContext("2d");
+const COLORS=["#3b2a22","#8b5a2b","#ff6b81","#ff9f43","#feca57","#2ecc71","#54a0ff","#9b59b6","#ffffff","#e74c3c"];
+let color=COLORS[0],size=6,erase=false,drawing=false,hist=[];
+const tools=$("tools");
+COLORS.forEach((c,i)=>{const b=document.createElement("button");b.className="sw"+(i===0?" on":"");b.style.background=c;
+  b.onclick=()=>{color=c;erase=false;tools.querySelectorAll(".sw").forEach(x=>x.classList.remove("on"));b.classList.add("on");eb.classList.remove("on")};tools.append(b)});
+const eb=document.createElement("button");eb.textContent="🧽 橡皮擦";eb.onclick=()=>{erase=!erase;eb.classList.toggle("on",erase)};tools.append(eb);
+const sz=[];[["細",3],["中",6],["粗",14]].forEach(([n,s],i)=>{const b=document.createElement("button");b.textContent=n;if(i===1)b.classList.add("on");
+  b.onclick=()=>{size=s;sz.forEach(x=>x.classList.remove("on"));b.classList.add("on")};sz.push(b);tools.append(b)});
+function clearCv(){ctx.fillStyle="#fff";ctx.fillRect(0,0,cv.width,cv.height);hist=[]}
+clearCv();
+function pos(e){const r=cv.getBoundingClientRect();return[(e.clientX-r.left)*cv.width/r.width,(e.clientY-r.top)*cv.height/r.height]}
+cv.addEventListener("pointerdown",e=>{e.preventDefault();cv.setPointerCapture(e.pointerId);
+  hist.push(ctx.getImageData(0,0,cv.width,cv.height));if(hist.length>20)hist.shift();
+  drawing=true;const[x,y]=pos(e);ctx.beginPath();ctx.moveTo(x,y);ctx.lineCap="round";ctx.lineJoin="round";
+  ctx.lineWidth=erase?size*3:size;ctx.strokeStyle=erase?"#fff":color;ctx.lineTo(x+.01,y);ctx.stroke()});
+cv.addEventListener("pointermove",e=>{if(!drawing)return;const[x,y]=pos(e);ctx.lineTo(x,y);ctx.stroke()});
+["pointerup","pointercancel"].forEach(t=>cv.addEventListener(t,()=>{drawing=false}));
+$("undo").onclick=()=>{const h=hist.pop();if(h)ctx.putImageData(h,0,0)};
+$("clr").onclick=()=>{hist.push(ctx.getImageData(0,0,cv.width,cv.height));ctx.fillStyle="#fff";ctx.fillRect(0,0,cv.width,cv.height)};
+
+// connect
+try{const n=localStorage.getItem("nm");if(n)$("nm").value=n}catch(e){}
+const err=()=>warn("連線錯誤：請確認 Realtime Database 已建立且規則為測試模式。");
+stRef.on("value",s=>{st=s.val();loaded.s=true;warn("");render()},err);
+db.ref("players").on("value",s=>{const v=s.val()||{};players=Object.entries(v).map(([id,x])=>({id,...x})).sort((a,b)=>a.joinedAt-b.joinedAt);loaded.p=true;render()},err);
+db.ref("guesses").on("value",s=>{const v=s.val()||{};guesses=Object.entries(v).map(([id,x])=>({id,...x}));render()},err);
+</script>
+</body>
+</html>
